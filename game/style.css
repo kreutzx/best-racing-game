@@ -1,0 +1,16 @@
+/* Ember Ridge GP — page shell. The game draws everything on the canvas. */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #14101e;
+  height: 100%;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  margin: 0 auto;
+  max-width: 100vw;
+  max-height: 100vh;
+  width: auto;
+  height: auto;
+}
