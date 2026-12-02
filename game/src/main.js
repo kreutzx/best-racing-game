@@ -119,11 +119,13 @@ function frame(now) {
   acc += dt;
   let guard = 0;
   while (acc >= STEP && guard < 5) {
-    beginInputFrame(game.input);
     update(STEP);
     acc -= STEP;
     guard += 1;
   }
+  // Regions from the last drawn frame stay live through update (so a
+  // click can hit them), then clear and re-register them while drawing.
+  beginInputFrame(game.input);
   drawGame(ctx, game);
   if (game.paused) {
     ctx.fillStyle = 'rgba(0,0,0,0.5)';
