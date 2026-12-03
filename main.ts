@@ -1,9 +1,11 @@
-// Ember Ridge GP — entry program (Node 22, standard library only).
+// Ember Ridge GP v2 — entry program (Node 22, standard library only).
 // Hands the game in: copies game/ and screenshots/ beside this file to
 // /output (or MAKEFUN_OUTPUT_DIR outside the grader) and writes
 // /output/dossier.json with the kit's vendored buildDossier. The grader
 // runs this twice; both runs must write the same bytes, so nothing here
-// reads the clock or the network.
+// reads the clock or the network. The game being handed in is the v2
+// build: 6 tracks, 8 cars, championship tour, night racing and records
+// (see README.md); the hand-in mechanics are unchanged from v1.
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

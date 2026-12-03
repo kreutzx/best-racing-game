@@ -22,14 +22,22 @@ function simulateRace(race, seconds) {
   return race;
 }
 
+// Track registry order: 0 ember-ridge, 1 crescent-dunes, 2 serpents-spine,
+// 3 mirage-mile, 4 canyon-rush, 5 harbor-lights.
 // Stage one named shot on a fresh game object and return the screen to show.
 export function stageShot(name, game) {
   if (name === 'garage') {
+    // The v2 garage: championship mode selected, tour track highlighted.
+    game.mode = 'champ';
+    game.trackIndex = 0;
+    game.carIndex = 6; // Viper, one of the two new cars
     game.screen = 'menu';
     game.race = null;
     return { screen: 'menu' };
   }
   if (name === 'start') {
+    // Countdown on Canyon Rush, the narrow five-star gorge sprint.
+    game.trackIndex = 4;
     game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex);
     game.screen = 'race';
     // Freeze mid-countdown: second light about to go, grid lined up.
@@ -37,12 +45,17 @@ export function stageShot(name, game) {
     return { screen: 'race' };
   }
   if (name === 'finish') {
+    // A full four-lap race on Mirage Mile, played to the results screen.
+    game.trackIndex = 3;
     game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex);
     game.screen = 'race';
-    simulateRace(game.race, 600);
+    simulateRace(game.race, 900);
     return { screen: 'race' };
   }
-  // Cover: mid-race, lap 2, in the pack, drifting through the hairpin.
+  // Cover: night racing at Harbor Lights — mid-race, in the pack, under
+  // the lamps with headlights lit.
+  game.trackIndex = 5;
+  game.carIndex = 6;
   game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex);
   game.screen = 'race';
   simulateRace(game.race, 78);

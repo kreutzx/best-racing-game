@@ -3,12 +3,17 @@
 // stage seeded screenshots when the page opens with ?shot=<name>.
 import { VIEW_WIDTH, VIEW_HEIGHT, STEP } from './config.js';
 import { buildAllTracks } from './tracks.js';
+import { CARS } from './cars.js';
 import { createRace, updateRace, playerInputFromKeys, PHASE_FINISHED } from './race.js';
 import { drawGame } from './render.js';
 import { createInput, beginInputFrame, takeClick } from './input.js';
 import { createAudio, unlockAudio, setEngineSound, beep, fanfare, toggleMute } from './audio.js';
 import { stageShot, SHOT_NAMES } from './shots.js';
 import { validateRegistries } from './validate.js';
+import {
+  createChampionship, championshipTrackIndex, applyResults, buyUpgrade, upgradedDef,
+} from './championship.js';
+import { submitLap } from './records.js';
 
 const canvas = document.getElementById('game');
 canvas.width = VIEW_WIDTH;
@@ -26,14 +31,36 @@ const game = {
   paused: false,
   lastCount: null,
   fanfared: false,
+  // Championship: `mode` is what the menu toggle says, `champ` is the
+  // persistent tour, `raceChamp` is the tour the current race belongs to
+  // (null for a quick race) so the HUD/results follow the race, not the
+  // menu.
+  mode: 'quick',
+  champ: null,
+  raceChamp: null,
+  resultsApplied: false,
+  lastRecordBroken: false,
+  playerBestLap: null,
 };
 
 const issues = validateRegistries();
 if (issues.length > 0) console.error('Ember Ridge GP registry issues:', issues);
-else console.log('Ember Ridge GP: 3 tracks, 6 cars, 4 shots — registries valid');
+else console.log('Ember Ridge GP: 6 tracks, 8 cars, 4 shots — registries valid');
 
 function startRace() {
-  game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex);
+  game.lastRecordBroken = false;
+  game.playerBestLap = null;
+  game.resultsApplied = false;
+  if (game.mode === 'champ') {
+    if (!game.champ || game.champ.done) game.champ = createChampionship();
+    game.trackIndex = championshipTrackIndex(game.champ);
+    game.raceChamp = game.champ;
+    const def = upgradedDef(CARS[game.carIndex], game.champ);
+    game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex, def);
+  } else {
+    game.raceChamp = null;
+    game.race = createRace(game.tracks[game.trackIndex], game.trackIndex, game.carIndex);
+  }
   game.screen = 'race';
   game.paused = false;
   game.lastCount = null;
@@ -51,13 +78,36 @@ function handleMenuClick(id) {
   if (id === null) return;
   if (id.startsWith('track-')) game.trackIndex = Number(id.slice(6));
   else if (id.startsWith('car-')) game.carIndex = Number(id.slice(4));
-  else if (id === 'start-race') startRace();
+  else if (id === 'mode-quick') game.mode = 'quick';
+  else if (id === 'mode-champ') {
+    game.mode = 'champ';
+    if (!game.champ || game.champ.done) game.champ = createChampionship();
+    game.trackIndex = championshipTrackIndex(game.champ);
+  } else if (id === 'start-race') startRace();
 }
 
 function handleResultsClick(id) {
   if (id === null) return;
-  if (id === 'race-again') startRace();
-  else if (id === 'change-car') toMenu();
+  if (id === 'race-again' || id === 'next-race') startRace();
+  else if (id === 'new-tour') {
+    game.champ = createChampionship();
+    game.mode = 'champ';
+    startRace();
+  } else if (id.startsWith('up-')) {
+    if (game.raceChamp) buyUpgrade(game.raceChamp, id.slice(3));
+  } else if (id === 'change-car') toMenu();
+}
+
+// The moment a race finishes: fold its results into the championship (once)
+// and offer the player's best lap to the track-record book.
+function onRaceFinished() {
+  const race = game.race;
+  if (!race || game.resultsApplied) return;
+  game.resultsApplied = true;
+  if (game.raceChamp) applyResults(game.raceChamp, race.results);
+  const best = race.player.bestLap;
+  game.playerBestLap = best;
+  game.lastRecordBroken = best !== null && submitLap(race.track.def.id, best);
 }
 
 function update(dt) {
@@ -92,6 +142,7 @@ function update(dt) {
   if (game.paused) return;
   const race = game.race;
   if (race.phase === PHASE_FINISHED) {
+    onRaceFinished();
     handleResultsClick(takeClick(game.input));
     if (!game.fanfared) {
       game.fanfared = true;

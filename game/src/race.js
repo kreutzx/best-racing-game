@@ -35,15 +35,19 @@ function gridSlot(track, row, col) {
   };
 }
 
-export function createRace(track, trackIndex, playerCarIndex) {
+export function createRace(track, trackIndex, playerCarIndex, playerDef = null) {
   const cars = [];
   // Player starts P3 (third grid slot) so the opening lap has cars to
-  // chase and cars to defend from. Rivals fill the other slots in order.
-  const rivals = CARS.map((c, i) => i).filter((i) => i !== playerCarIndex);
+  // chase and cars to defend from. Rivals fill the other slots: five of
+  // the seven other roster cars, rotated by track so each circuit fields
+  // a slightly different grid from the eight-car roster.
+  const others = CARS.map((c, i) => i).filter((i) => i !== playerCarIndex);
+  const rot = ((trackIndex % others.length) + others.length) % others.length;
+  const rivals = others.slice(rot).concat(others.slice(0, rot)).slice(0, 5);
   let rivalCursor = 0;
   for (let slot = 0; slot < 6; slot += 1) {
     const carIdx = slot === 2 ? playerCarIndex : rivals[rivalCursor++];
-    const def = CARS[carIdx];
+    const def = slot === 2 && playerDef ? playerDef : CARS[carIdx];
     const row = Math.floor(slot / 2);
     const col = slot % 2;
     const g = gridSlot(track, row, col);
@@ -59,6 +63,7 @@ export function createRace(track, trackIndex, playerCarIndex) {
     track,
     trackIndex,
     playerCarIndex,
+    laps: track.def.laps ?? RACE_LAPS,
     cars,
     player: cars.find((c) => c.isPlayer),
     phase: PHASE_COUNTDOWN,
@@ -72,7 +77,7 @@ export function createRace(track, trackIndex, playerCarIndex) {
 
 // Keep a car's progress honest: the nearest-sample search can jump across
 // a hairpin chord, so clamp the index step to what a car can really drive.
-function advanceProgress(car, track) {
+function advanceProgress(car, track, raceLaps) {
   const n = track.samples.length;
   let d = car.sampleIndex - car.prevIndex;
   d = ((d % n) + n) % n;
@@ -92,7 +97,7 @@ function advanceProgress(car, track) {
     car.lap += 1;
     car.lapStart = car.raceTime;
     car.midPassed = false;
-    if (car.lap > RACE_LAPS) {
+    if (car.lap > raceLaps) {
       car.finished = true;
       car.finishTime = car.raceTime;
     }
@@ -124,7 +129,7 @@ export function updateRace(race, dt, playerInput) {
     if (car.finished) continue;
     const input = car.isPlayer ? playerInput : driveRival(car, race.track, race.player, car.driver);
     stepCar(car, input, race.track, dt, race.particles);
-    advanceProgress(car, race.track);
+    advanceProgress(car, race.track, race.laps);
   }
   resolveCarCollisions(race.cars);
   updateParticles(race.particles, dt);

@@ -75,6 +75,30 @@ export const CARS = [
     drift: 0.45,
     blurb: 'Long GT coupe — smooth and fast',
   },
+  {
+    id: 'viper',
+    name: 'Viper',
+    shape: 'roadster',
+    body: '#d42a6e',
+    accent: '#f5efe0',
+    topSpeed: 59,
+    accel: 33,
+    grip: 0.92,
+    drift: 0.6,
+    blurb: 'Open roadster — eager and tail-happy',
+  },
+  {
+    id: 'scarab',
+    name: 'Scarab',
+    shape: 'buggy',
+    body: '#2e9e5b',
+    accent: '#20222e',
+    topSpeed: 52,
+    accel: 36,
+    grip: 0.97,
+    drift: 0.7,
+    blurb: 'Dune buggy — bounces over anything',
+  },
 ];
 
 // Car footprint in world metres, per silhouette. The renderer draws each
@@ -86,6 +110,8 @@ export const CAR_SHAPES = {
   van: { halfLen: 19, halfWid: 9.5, nose: 0.15 },
   hatch: { halfLen: 15, halfWid: 8, nose: 0.35 },
   gt: { halfLen: 19, halfWid: 8, nose: 0.45 },
+  roadster: { halfLen: 17, halfWid: 8.5, nose: 0.5 },
+  buggy: { halfLen: 16, halfWid: 9, nose: 0.3 },
 };
 
 export function carById(id) {

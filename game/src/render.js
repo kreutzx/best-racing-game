@@ -2,12 +2,14 @@
 // track, the six distinct car silhouettes, the particles, the HUD, the
 // garage menu and the results. The HUD stays off the road; the numbers the
 // judge looks for (lap, speed, position, finish line) are big and legible.
-import { VIEW_WIDTH, VIEW_HEIGHT, RACE_LAPS, COLORS } from './config.js';
+import { VIEW_WIDTH, VIEW_HEIGHT, COLORS } from './config.js';
 import { CARS, CAR_SHAPES } from './cars.js';
 import { TRACKS } from './tracks.js';
 import { mulberry32 } from './random.js';
 import { addClickRegion, hoveredRegion } from './input.js';
 import { PHASE_COUNTDOWN, PHASE_RACING, PHASE_FINISHED } from './race.js';
+import { trackRecord } from './records.js';
+import { standings, upgradeCost, championshipRoundCount } from './championship.js';
 
 const W = VIEW_WIDTH;
 const H = VIEW_HEIGHT;
@@ -137,6 +139,25 @@ function drawCarBody(ctx, car) {
     ctx.quadraticCurveTo(-L, -Wd * 0.7, -L, 0);
     ctx.quadraticCurveTo(-L, Wd * 0.7, -L * 0.4, Wd);
     ctx.quadraticCurveTo(L * 0.5, Wd, L * 0.9, 0);
+  } else if (car.def.shape === 'roadster') {
+    // Open roadster: tapered nose, visible cockpit, no roof.
+    ctx.moveTo(L, 0);
+    ctx.quadraticCurveTo(L * 0.6, -Wd * 0.8, L * 0.1, -Wd);
+    ctx.lineTo(-L * 0.8, -Wd * 0.85);
+    ctx.quadraticCurveTo(-L, 0, -L * 0.8, Wd * 0.85);
+    ctx.lineTo(L * 0.1, Wd);
+    ctx.quadraticCurveTo(L * 0.6, Wd * 0.8, L, 0);
+  } else if (car.def.shape === 'buggy') {
+    // Dune buggy: stubby body, exposed roll cage, knobbly stance.
+    ctx.moveTo(L * 0.8, -Wd * 0.5);
+    ctx.lineTo(L * 0.3, -Wd);
+    ctx.lineTo(-L * 0.7, -Wd);
+    ctx.lineTo(-L, -Wd * 0.4);
+    ctx.lineTo(-L, Wd * 0.4);
+    ctx.lineTo(-L * 0.7, Wd);
+    ctx.lineTo(L * 0.3, Wd);
+    ctx.lineTo(L * 0.8, Wd * 0.5);
+    ctx.quadraticCurveTo(L, 0, L * 0.8, -Wd * 0.5);
   } else {
     // gt coupe: long nose, rear spoiler.
     ctx.moveTo(L, 0);
@@ -164,6 +185,30 @@ function drawCarBody(ctx, car) {
   if (car.def.shape === 'gt') {
     ctx.fillStyle = car.def.accent;
     ctx.fillRect(-L - 2, -Wd - 2, 5, Wd * 2 + 4);
+  }
+  if (car.def.shape === 'roadster') {
+    // Open cockpit: seat and driver helmet instead of a windshield blob.
+    ctx.fillStyle = '#20222e';
+    ctx.beginPath();
+    ctx.ellipse(-L * 0.1, 0, L * 0.3, Wd * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = car.def.accent;
+    ctx.beginPath();
+    ctx.arc(-L * 0.05, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (car.def.shape === 'buggy') {
+    // Roll cage bars over the cockpit.
+    ctx.strokeStyle = '#20222e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(L * 0.25, -Wd * 0.7);
+    ctx.lineTo(-L * 0.45, -Wd * 0.7);
+    ctx.moveTo(L * 0.25, Wd * 0.7);
+    ctx.lineTo(-L * 0.45, Wd * 0.7);
+    ctx.moveTo(L * 0.25, 0);
+    ctx.lineTo(-L * 0.45, 0);
+    ctx.stroke();
   }
 }
 
@@ -194,6 +239,25 @@ function drawDecor(ctx, d) {
     ctx.lineTo(d.size, d.size * 0.5);
     ctx.closePath();
     ctx.fill();
+  } else if (d.kind === 'lamp') {
+    // Harbour lamp: pole, arm and a warm pool of light (night tracks).
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, d.size * 2.6);
+    glow.addColorStop(0, 'rgba(255,196,92,0.5)');
+    glow.addColorStop(1, 'rgba(255,196,92,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, d.size * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#20222e';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, d.size);
+    ctx.lineTo(0, -d.size);
+    ctx.stroke();
+    ctx.fillStyle = '#ffd76a';
+    ctx.beginPath();
+    ctx.arc(0, -d.size, 5, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = '#e8dcc0';
     ctx.beginPath();
@@ -217,10 +281,15 @@ function drawWorld(ctx, game) {
   const toX = (x) => (x - camX) + W / 2;
   const toY = (y) => (y - camY) + H / 2;
 
-  ctx.fillStyle = COLORS.desert;
+  // Ground palette per track theme: open desert, red-rock canyon, or the
+  // harbour at night (the night overlay lands after the cars are drawn).
+  const theme = track.def.theme ?? 'desert';
+  const ground = theme === 'night' ? '#232733' : theme === 'canyon' ? '#b06a41' : COLORS.desert;
+  const groundDark = theme === 'night' ? '#181b24' : theme === 'canyon' ? '#8f5230' : COLORS.desertDark;
+  ctx.fillStyle = ground;
   ctx.fillRect(0, 0, W, H);
   // Dunes and speckle.
-  ctx.fillStyle = COLORS.desertDark;
+  ctx.fillStyle = groundDark;
   for (const d of dunesFor(track)) {
     const sx = toX(d.x);
     const sy = toY(d.y);
@@ -399,6 +468,27 @@ function drawWorld(ctx, game) {
       ctx.fillText('YOU', toX(car.x), toY(car.y) - 50);
     }
   }
+
+  // Night: darken the world, then cut headlight pools back out of the
+  // dark so every car carries its own light. Lamps already glow via decor.
+  if (theme === 'night') {
+    ctx.fillStyle = 'rgba(8,10,26,0.42)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const car of race.cars) {
+      const hx = toX(car.x + Math.cos(car.heading) * 46);
+      const hy = toY(car.y + Math.sin(car.heading) * 46);
+      const glow = ctx.createRadialGradient(hx, hy, 4, hx, hy, 74);
+      glow.addColorStop(0, 'rgba(255,230,160,0.26)');
+      glow.addColorStop(1, 'rgba(255,230,160,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 74, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawMinimap(ctx, game) {
@@ -433,15 +523,30 @@ function drawHud(ctx, game) {
   ctx.fillStyle = COLORS.hudText;
   ctx.font = '20px system-ui, sans-serif';
   ctx.fillText(race.track.def.name, 250, 35);
+  if (game.raceChamp) {
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText(`CHAMPIONSHIP · ROUND ${Math.min(game.raceChamp.roundsPlayed + 1, championshipRoundCount())}/${championshipRoundCount()}`, 250, 52);
+  }
   // Lap counter, big and central.
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.hudText;
   ctx.font = 'bold 30px system-ui, sans-serif';
-  const lapText = player.finished ? 'FINISH' : `LAP ${Math.min(player.lap, RACE_LAPS)}/${RACE_LAPS}`;
+  const lapText = player.finished ? 'FINISH' : `LAP ${Math.min(player.lap, race.laps)}/${race.laps}`;
   ctx.fillText(lapText, W / 2, 38);
   ctx.font = '20px system-ui, sans-serif';
   ctx.fillText(`TIME ${fmtTime(race.raceTime)}`, W / 2 + 210, 35);
   ctx.fillText(`BEST ${fmtTime(player.bestLap)}`, W / 2 + 420, 35);
+  // Persistent track record under the top bar (right side, clear of the
+  // minimap): the ghost number every lap is chasing.
+  const record = trackRecord(race.track.def.id);
+  if (record !== null) {
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(245,239,224,0.85)';
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.fillText(`TRACK RECORD ${fmtTime(record)}`, W - 262, 36);
+    ctx.textAlign = 'left';
+  }
 
   // Position, big.
   ctx.textAlign = 'left';
@@ -452,18 +557,29 @@ function drawHud(ctx, game) {
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.fillText('/ 6', 82, 108);
 
-  // Position tower.
+  // Position tower, with each rival's live gap to the player in seconds
+  // (metres of progress over the player's current speed).
   ctx.font = 'bold 17px system-ui, sans-serif';
   race.positions.forEach((car, i) => {
     const ry = 128 + i * 30;
     ctx.fillStyle = car.isPlayer ? 'rgba(255,176,58,0.25)' : 'rgba(16,16,24,0.6)';
     ctx.beginPath();
-    ctx.roundRect(14, ry, 150, 26, 6);
+    ctx.roundRect(14, ry, 196, 26, 6);
     ctx.fill();
     ctx.fillStyle = car.def.body;
     ctx.fillRect(20, ry + 5, 16, 16);
     ctx.fillStyle = COLORS.hudText;
     ctx.fillText(`${i + 1}  ${car.def.name}`, 42, ry + 19);
+    if (!car.isPlayer && race.phase === PHASE_RACING) {
+      const gapM = car.progress - player.progress;
+      const gapS = gapM / Math.max(12, player.speed);
+      ctx.textAlign = 'right';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillStyle = gapM >= 0 ? '#ff9d5c' : '#8fd18f';
+      ctx.fillText(`${gapS >= 0 ? '+' : '−'}${Math.abs(gapS).toFixed(1)}s`, 204, ry + 18);
+      ctx.textAlign = 'left';
+      ctx.font = 'bold 17px system-ui, sans-serif';
+    }
   });
 
   drawMinimap(ctx, game);
@@ -551,98 +667,135 @@ function drawMenu(ctx, game) {
   ctx.fill();
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.accent;
-  ctx.font = 'bold 64px system-ui, sans-serif';
-  ctx.fillText('EMBER RIDGE GP', W / 2, 96);
+  ctx.font = 'bold 58px system-ui, sans-serif';
+  ctx.fillText('EMBER RIDGE GP', W / 2, 74);
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = '24px system-ui, sans-serif';
-  ctx.fillText('3 TRACKS  ·  6 CARS  ·  3 LAPS  ·  6 DRIVERS — pick your car, pick your track', W / 2, 132);
+  ctx.font = '22px system-ui, sans-serif';
+  ctx.fillText('6 TRACKS  ·  8 CARS  ·  CHAMPIONSHIP TOUR  ·  NIGHT RACING  ·  TRACK RECORDS', W / 2, 108);
 
-  // Track cards.
+  // Mode toggle: a single quick race, or the four-round championship.
+  const modes = [
+    ['mode-quick', 'QUICK RACE', game.mode !== 'champ'],
+    ['mode-champ', game.champ && !game.champ.done
+      ? `CHAMPIONSHIP · ROUND ${game.champ.round + 1}/${championshipRoundCount()}`
+      : 'CHAMPIONSHIP', game.mode === 'champ'],
+  ];
+  modes.forEach(([id, label, active], i) => {
+    const x = W / 2 - 310 + i * 320;
+    const y = 124;
+    const hov = hoveredRegion(game.input) === id;
+    ctx.fillStyle = active ? COLORS.accent : (hov ? '#4a4f5e' : 'rgba(16,16,24,0.72)');
+    ctx.beginPath();
+    ctx.roundRect(x, y, 300, 40, 10);
+    ctx.fill();
+    ctx.fillStyle = active ? '#101018' : COLORS.hudText;
+    ctx.font = 'bold 19px system-ui, sans-serif';
+    ctx.fillText(label, x + 150, y + 27);
+    addClickRegion(game.input, id, x, y, 300, 40);
+  });
+
+  // Track cards: two rows of three, compact. In championship mode the
+  // tour picks the track; the card for the current round is highlighted.
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText('1 · CHOOSE YOUR TRACK', 60, 178);
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText(game.mode === 'champ' ? '1 · THE TOUR — TRACKS IN ROUND ORDER' : '1 · CHOOSE YOUR TRACK', 60, 192);
   TRACKS.forEach((t, i) => {
-    const x = 60 + i * 400;
-    const y = 192;
+    const x = 60 + (i % 3) * 400;
+    const y = 204 + Math.floor(i / 3) * 130;
     const sel = game.trackIndex === i;
     const hov = hoveredRegion(game.input) === `track-${i}`;
     ctx.fillStyle = sel ? 'rgba(255,176,58,0.22)' : 'rgba(16,16,24,0.72)';
     ctx.beginPath();
-    ctx.roundRect(x, y, 380, 190, 12);
+    ctx.roundRect(x, y, 380, 118, 12);
     ctx.fill();
     ctx.strokeStyle = sel ? COLORS.accent : (hov ? '#f5efe0' : '#3a3f4a');
     ctx.lineWidth = sel ? 4 : 2;
     ctx.stroke();
     const track = game.tracks[i];
     ctx.fillStyle = COLORS.hudText;
-    ctx.font = 'bold 23px system-ui, sans-serif';
+    ctx.font = 'bold 21px system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(t.name, x + 16, y + 34);
-    drawTrackMini(ctx, track, x + 16, y + 48, 170, 92, '#8a8f9e', null);
-    ctx.font = '16px system-ui, sans-serif';
-    ctx.fillText(`${t.lengthKm}  ·  ${'★'.repeat(t.difficulty)}${'☆'.repeat(4 - t.difficulty)}`, x + 200, y + 76);
-    ctx.fillText(`${t.boostPads.length} boost pad${t.boostPads.length > 1 ? 's' : ''}`, x + 200, y + 102);
-    if (sel) {
-      ctx.fillStyle = COLORS.accent;
-      ctx.font = 'bold 18px system-ui, sans-serif';
-      ctx.fillText('✓ SELECTED', x + 200, y + 128);
+    ctx.fillText(t.name, x + 16, y + 30);
+    if (t.theme === 'night') {
+      ctx.fillStyle = '#ffd76a';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText('☾ NIGHT', x + 300, y + 30);
+      ctx.fillStyle = COLORS.hudText;
     }
-    ctx.fillStyle = COLORS.hudText;
-    ctx.font = '16px system-ui, sans-serif';
-    ctx.fillText(t.tagline, x + 16, y + 166, 350);
-    addClickRegion(game.input, `track-${i}`, x, y, 380, 190);
+    drawTrackMini(ctx, track, x + 16, y + 40, 128, 66, '#8a8f9e', null);
+    ctx.font = '15px system-ui, sans-serif';
+    ctx.fillText(`${t.lengthKm}  ·  ${'★'.repeat(t.difficulty)}${'☆'.repeat(5 - t.difficulty)}`, x + 160, y + 58);
+    ctx.fillText(`${t.laps} laps  ·  ${t.boostPads.length} boost pad${t.boostPads.length > 1 ? 's' : ''}`, x + 160, y + 80);
+    const rec = trackRecord(t.id);
+    ctx.fillStyle = rec !== null ? COLORS.accent : 'rgba(245,239,224,0.55)';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillText(rec !== null ? `RECORD ${fmtTime(rec)}` : 'NO RECORD YET', x + 160, y + 102);
+    if (game.mode !== 'champ') addClickRegion(game.input, `track-${i}`, x, y, 380, 118);
   });
 
-  // Car cards.
+  // Car cards: all eight across one row.
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = 'bold 22px system-ui, sans-serif';
-  ctx.fillText('2 · CHOOSE YOUR CAR', 60, 424);
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText('2 · CHOOSE YOUR CAR', 60, 484);
   CARS.forEach((c, i) => {
-    const x = 60 + i * 200;
-    const y = 438;
+    const x = 40 + i * 150;
+    const y = 496;
     const sel = game.carIndex === i;
     const hov = hoveredRegion(game.input) === `car-${i}`;
     ctx.fillStyle = sel ? 'rgba(255,176,58,0.22)' : 'rgba(16,16,24,0.72)';
     ctx.beginPath();
-    ctx.roundRect(x, y, 190, 196, 12);
+    ctx.roundRect(x, y, 142, 150, 12);
     ctx.fill();
     ctx.strokeStyle = sel ? COLORS.accent : (hov ? '#f5efe0' : '#3a3f4a');
     ctx.lineWidth = sel ? 4 : 2;
     ctx.stroke();
     ctx.save();
-    ctx.translate(x + 95, y + 52);
+    ctx.translate(x + 71, y + 40);
     ctx.rotate(-0.35);
-    ctx.scale(1.5, 1.5);
+    ctx.scale(1.15, 1.15);
     drawCarBody(ctx, { def: c });
     ctx.restore();
     ctx.fillStyle = COLORS.hudText;
-    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.font = 'bold 18px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(sel ? `✓ ${c.name}` : c.name, x + 95, y + 108);
+    ctx.fillText(sel ? `✓ ${c.name}` : c.name, x + 71, y + 84);
     ctx.textAlign = 'left';
-    statBar(ctx, x + 14, y + 122, 162, 'SPD', c.topSpeed, 62);
-    statBar(ctx, x + 14, y + 142, 162, 'ACC', c.accel, 38);
-    statBar(ctx, x + 14, y + 162, 162, 'GRP', c.grip, 1);
-    addClickRegion(game.input, `car-${i}`, x, y, 190, 196);
+    statBar(ctx, x + 12, y + 96, 118, 'SPD', c.topSpeed, 62);
+    statBar(ctx, x + 12, y + 114, 118, 'ACC', c.accel, 38);
+    statBar(ctx, x + 12, y + 132, 118, 'GRP', c.grip, 1);
+    addClickRegion(game.input, `car-${i}`, x, y, 142, 150);
   });
 
+  // Championship standings strip (only while a tour is live).
+  if (game.mode === 'champ' && game.champ && game.champ.roundsPlayed > 0) {
+    const top = standings(game.champ).slice(0, 4)
+      .map((s, i) => `${i + 1}. ${s.name} ${s.points}`).join('   ·   ');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.fillText(`STANDINGS  ${top}      CREDITS ${game.champ.credits} cr`, W / 2, 668);
+  }
+
   // Start button + controls.
-  const bx = W / 2 - 180;
-  const by = 660;
+  const bx = W / 2 - 200;
+  const by = 682;
   const hov = hoveredRegion(game.input) === 'start-race';
   ctx.fillStyle = hov ? '#ff8c2e' : COLORS.accent;
   ctx.beginPath();
-  ctx.roundRect(bx, by, 360, 64, 12);
+  ctx.roundRect(bx, by, 400, 56, 12);
   ctx.fill();
   ctx.fillStyle = '#101018';
-  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.font = 'bold 27px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('START RACE  ▶', W / 2, by + 43);
-  addClickRegion(game.input, 'start-race', bx, by, 360, 64);
+  const startLabel = game.mode === 'champ'
+    ? (game.champ?.done ? 'TOUR COMPLETE — VIEW RESULTS' : `START ROUND ${(game.champ?.round ?? 0) + 1}  ▶`)
+    : 'START RACE  ▶';
+  ctx.fillText(startLabel, W / 2, by + 38);
+  addClickRegion(game.input, 'start-race', bx, by, 400, 56);
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = '18px system-ui, sans-serif';
-  ctx.fillText('Drive: ↑↓←→ or WASD  ·  R restart  ·  P pause  ·  M mute  ·  Click cards or press Enter', W / 2, 756);
+  ctx.font = '17px system-ui, sans-serif';
+  ctx.fillText('Drive: ↑↓←→ or WASD  ·  R restart  ·  P pause  ·  M mute  ·  Click cards or press Enter', W / 2, 772);
 }
 
 function drawResults(ctx, game) {
@@ -660,10 +813,23 @@ function drawResults(ctx, game) {
   ctx.textAlign = 'center';
   ctx.fillStyle = COLORS.accent;
   ctx.font = 'bold 40px system-ui, sans-serif';
-  ctx.fillText('RACE COMPLETE', W / 2, py + 58);
+  const champ = game.raceChamp ?? null;
+  ctx.fillText(champ?.done ? '🏆 CHAMPIONSHIP COMPLETE' : 'RACE COMPLETE', W / 2, py + 58);
   ctx.fillStyle = COLORS.hudText;
   ctx.font = '22px system-ui, sans-serif';
-  ctx.fillText(`${race.track.def.name}  ·  ${RACE_LAPS} laps  ·  ${race.cars.length} drivers`, W / 2, py + 92);
+  ctx.fillText(`${race.track.def.name}  ·  ${race.laps} laps  ·  ${race.cars.length} drivers`, W / 2, py + 92);
+  if (game.lastRecordBroken) {
+    ctx.fillStyle = '#ffd76a';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.fillText(`★ NEW TRACK RECORD — ${fmtTime(game.playerBestLap)} ★`, W / 2, py + 122);
+  } else if (champ) {
+    const leader = standings(champ)[0];
+    ctx.fillStyle = COLORS.accent;
+    ctx.font = 'bold 18px system-ui, sans-serif';
+    ctx.fillText(champ.done
+      ? `CHAMPION: ${leader.name} — ${leader.points} pts`
+      : `STANDINGS LEADER: ${leader.name} — ${leader.points} pts  ·  YOUR CREDITS: ${champ.credits} cr`, W / 2, py + 122);
+  }
 
   // Podium: top 3.
   const podium = [results[1], results[0], results[2]];
@@ -684,10 +850,12 @@ function drawResults(ctx, game) {
     ctx.fillText(`+${r.points} pts`, x + 75, y + heights[i] + 48);
   });
 
-  // Full table.
+  // Full table (tighter rows in championship mode to leave room for the
+  // garage row below).
   ctx.textAlign = 'left';
   ctx.font = 'bold 19px system-ui, sans-serif';
-  let ty = py + 330;
+  let ty = champ ? py + 322 : py + 330;
+  const rowStep = champ ? 29 : 34;
   ctx.fillStyle = COLORS.hudText;
   ctx.fillText('PLACE', px + 40, ty);
   ctx.fillText('DRIVER', px + 130, ty);
@@ -701,7 +869,7 @@ function drawResults(ctx, game) {
   ctx.lineTo(px + 800, ty);
   ctx.stroke();
   results.forEach((r) => {
-    ty += 34;
+    ty += rowStep;
     if (r.car.isPlayer) {
       ctx.fillStyle = 'rgba(255,176,58,0.2)';
       ctx.fillRect(px + 24, ty - 24, 792, 30);
@@ -718,8 +886,41 @@ function drawResults(ctx, game) {
     ctx.fillText(`+${r.points}`, px + 700, ty);
   });
 
+  // Garage: between championship rounds, spend credits on the player's
+  // car. Each button shows its kind, level pips and next cost.
+  if (champ && !champ.done) {
+    const gy = py + 524;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = COLORS.hudText;
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.fillText('GARAGE — spend credits before the next round:', px + 28, gy - 8);
+    const kinds = [['engine', 'ENGINE +SPD'], ['tyres', 'TYRES +GRP'], ['turbo', 'TURBO +ACC']];
+    kinds.forEach(([kind, label], i) => {
+      const x = px + 28 + i * 268;
+      const w = 256;
+      const cost = upgradeCost(champ, kind);
+      const level = champ.upgrades[kind];
+      const afford = cost !== null && champ.credits >= cost;
+      const id = `up-${kind}`;
+      const hov = hoveredRegion(game.input) === id;
+      ctx.fillStyle = cost === null ? '#2c303a' : afford ? (hov ? '#ff8c2e' : COLORS.accent) : '#4a4f5e';
+      ctx.beginPath();
+      ctx.roundRect(x, gy + 2, w, 34, 8);
+      ctx.fill();
+      ctx.fillStyle = cost === null || afford ? '#101018' : COLORS.hudText;
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      const pips = '●'.repeat(level) + '○'.repeat(3 - level);
+      ctx.fillText(cost === null ? `${label} ${pips} MAX` : `${label} ${pips} — ${cost} cr`, x + w / 2, gy + 25);
+      if (cost !== null) addClickRegion(game.input, id, x, gy + 2, w, 34);
+      ctx.textAlign = 'left';
+    });
+  }
+
   const by = py + 620 - 58;
-  const hovAgain = hoveredRegion(game.input) === 'race-again';
+  const primaryId = champ ? (champ.done ? 'new-tour' : 'next-race') : 'race-again';
+  const primaryLabel = champ ? (champ.done ? 'NEW TOUR' : 'NEXT RACE ▶') : 'RACE AGAIN';
+  const hovAgain = hoveredRegion(game.input) === primaryId;
   const hovChange = hoveredRegion(game.input) === 'change-car';
   ctx.fillStyle = hovAgain ? '#ff8c2e' : COLORS.accent;
   ctx.beginPath();
@@ -728,14 +929,14 @@ function drawResults(ctx, game) {
   ctx.fillStyle = '#101018';
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('RACE AGAIN', W / 2 - 140, by + 35);
-  addClickRegion(game.input, 'race-again', W / 2 - 260, by, 240, 52);
+  ctx.fillText(primaryLabel, W / 2 - 140, by + 35);
+  addClickRegion(game.input, primaryId, W / 2 - 260, by, 240, 52);
   ctx.fillStyle = hovChange ? '#4a4f5e' : '#2c303a';
   ctx.beginPath();
   ctx.roundRect(W / 2 + 20, by, 240, 52, 10);
   ctx.fill();
   ctx.fillStyle = COLORS.hudText;
-  ctx.fillText('CHANGE CAR', W / 2 + 140, by + 35);
+  ctx.fillText(champ ? 'END TOUR' : 'CHANGE CAR', W / 2 + 140, by + 35);
   addClickRegion(game.input, 'change-car', W / 2 + 20, by, 240, 52);
 }
 

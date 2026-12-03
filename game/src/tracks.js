@@ -14,6 +14,8 @@ export const TRACKS = [
     lengthKm: '2.4 km',
     width: 96,
     difficulty: 2,
+    laps: 3,
+    theme: 'desert',
     points: [
       [0, -420], [300, -380], [520, -220], [560, 0], [420, 180], [480, 380],
       [220, 460], [-80, 380], [-260, 420], [-480, 300], [-520, 60],
@@ -29,6 +31,8 @@ export const TRACKS = [
     lengthKm: '2.9 km',
     width: 104,
     difficulty: 3,
+    laps: 3,
+    theme: 'desert',
     points: [
       [0, -500], [420, -480], [620, -300], [600, -40], [420, 120],
       [480, 380], [200, 520], [-240, 520], [-520, 360], [-560, 80],
@@ -44,6 +48,8 @@ export const TRACKS = [
     lengthKm: '2.1 km',
     width: 84,
     difficulty: 4,
+    laps: 3,
+    theme: 'canyon',
     points: [
       [0, -420], [260, -420], [420, -260], [300, -80], [460, 80],
       [300, 240], [420, 400], [120, 460], [-120, 380], [-300, 460],
@@ -51,6 +57,57 @@ export const TRACKS = [
     ],
     boostPads: [[0.3, 0.33]],
     seed: 37,
+  },
+  {
+    id: 'mirage-mile',
+    name: 'Mirage Mile',
+    tagline: 'Flat-out speed bowl, four laps',
+    lengthKm: '3.4 km',
+    width: 118,
+    difficulty: 1,
+    laps: 4,
+    theme: 'desert',
+    points: [
+      [0, -560], [380, -540], [640, -360], [680, 0], [620, 340],
+      [360, 540], [0, 580], [-360, 540], [-620, 340], [-680, 0],
+      [-620, -340], [-360, -540],
+    ],
+    boostPads: [[0.06, 0.11], [0.31, 0.36], [0.56, 0.61], [0.81, 0.86]],
+    seed: 41,
+  },
+  {
+    id: 'canyon-rush',
+    name: 'Canyon Rush',
+    tagline: 'Narrow gorge sprint, walls everywhere',
+    lengthKm: '1.8 km',
+    width: 68,
+    difficulty: 5,
+    laps: 3,
+    theme: 'canyon',
+    points: [
+      [0, -380], [180, -300], [120, -120], [300, 0], [180, 160],
+      [320, 320], [80, 420], [-160, 340], [-320, 420], [-420, 220],
+      [-280, 60], [-420, -120], [-260, -300], [-80, -420],
+    ],
+    boostPads: [[0.45, 0.48]],
+    seed: 53,
+  },
+  {
+    id: 'harbor-lights',
+    name: 'Harbor Lights',
+    tagline: 'Night race under the harbour lamps',
+    lengthKm: '2.6 km',
+    width: 92,
+    difficulty: 3,
+    laps: 3,
+    theme: 'night',
+    points: [
+      [0, -460], [340, -420], [540, -240], [500, 60], [560, 300],
+      [300, 460], [-40, 400], [-200, 500], [-460, 380], [-540, 120],
+      [-420, -140], [-460, -360], [-180, -480],
+    ],
+    boostPads: [[0.18, 0.22], [0.68, 0.72]],
+    seed: 67,
   },
 ];
 
@@ -97,7 +154,11 @@ function sampleSpline(points, stepMetres) {
 // Scenery seeded off the track: cacti, rocks and tents, never on the road.
 function scatterDecor(track, rng) {
   const decor = [];
-  const kinds = ['cactus', 'rock', 'tent', 'cactus', 'rock'];
+  const kinds = track.def.theme === 'night'
+    ? ['lamp', 'rock', 'lamp', 'tent', 'rock']
+    : track.def.theme === 'canyon'
+      ? ['rock', 'rock', 'cactus', 'rock', 'tent']
+      : ['cactus', 'rock', 'tent', 'cactus', 'rock'];
   for (let i = 0; i < 90; i += 1) {
     const s = track.samples[Math.floor(rng() * track.samples.length)];
     const side = rng() < 0.5 ? -1 : 1;

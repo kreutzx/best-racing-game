@@ -8,6 +8,16 @@ export const RACE_LAPS = 3;
 export const CAR_COUNT = 6;
 export const POINTS_TABLE = [25, 18, 15, 12, 10, 8];
 
+// Championship: a fixed tour of rounds across the track registry, points
+// carried between rounds, and prize credits the player spends on upgrades
+// in the garage between rounds. Round order is by track id.
+export const CHAMPIONSHIP_TRACK_IDS = ['ember-ridge', 'mirage-mile', 'canyon-rush', 'harbor-lights'];
+export const UPGRADE_KINDS = ['engine', 'tyres', 'turbo'];
+export const UPGRADE_MAX_LEVEL = 3;
+export const UPGRADE_COSTS = [15, 25, 40];
+// Stat gain per upgrade level, applied to the player's car only.
+export const UPGRADE_GAINS = { engine: 2, tyres: 0.04, turbo: 3 };
+
 // World units are metres. Display speed is units-per-second * KMH_PER_UNIT.
 export const KMH_PER_UNIT = 3.6;
 export const COUNTDOWN_SECONDS = 3;
